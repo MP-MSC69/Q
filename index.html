@@ -61,14 +61,15 @@
       gap: 6px;
       transition: 0.18s;
     }
-    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
     .btn-orange { background: var(--orange); color: #fff; box-shadow: 0 6px 16px rgba(242, 122, 33, 0.24); }
-    .btn-orange:hover { background: var(--orange-dark); }
+    .btn-orange:hover:not(:disabled) { background: var(--orange-dark); }
     .btn-green { background: #16A34A; color: #fff; }
     .btn-amber { background: #EA580C; color: #fff; }
     .btn-red { background: #DC2626; color: #fff; }
     .btn-ghost { background: #fff; border: 1px solid var(--border); color: var(--dark); }
-    .btn-ghost:hover { border-color: var(--orange); color: var(--orange-dark); }
+    .btn-ghost:hover:not(:disabled) { border-color: var(--orange); color: var(--orange-dark); }
 
     /* User Queue Card */
     .user-wrap {
@@ -312,8 +313,8 @@
             <div class="serving-num" id="a-current-q">-</div>
 
             <div class="ctrl-btns">
-              <button class="btn btn-green" onclick="runQueueAction('COMPLETE')">✅ ถ่ายเสร็จ</button>
-              <button class="btn btn-amber" onclick="runQueueAction('SKIP')">⏭️ ผ่านคิว</button>
+              <button class="btn btn-green" id="btn-complete" onclick="runQueueAction('COMPLETE')">✅ ถ่ายเสร็จ</button>
+              <button class="btn btn-amber" id="btn-skip" onclick="runQueueAction('SKIP')">⏭️ ผ่านคิว</button>
             </div>
           </div>
 
@@ -356,6 +357,7 @@
   let selectedEventId = null;
   let currentServingId = null;
   let bookedOnceInSession = false;
+  let isBusy = false;
 
   function showModal({ title, text = '', inputType = 'text', inputPlaceholder = '', extraHtml = '', buttons = [] }) {
     document.getElementById('m-title').innerText = title;
@@ -621,7 +623,8 @@
           label: 'สร้างงาน',
           cls: 'btn-orange',
           onClick: async (eventName) => {
-            if (!eventName) return;
+            if (!eventName || isBusy) return;
+            isBusy = true;
             closeModal();
             try {
               const res = await apiPost({ action: 'createEvent', eventName });
@@ -640,6 +643,8 @@
                 text: err.message,
                 buttons: [{ label: 'ปิด', cls: 'btn-orange', onClick: closeModal }]
               });
+            } finally {
+              isBusy = false;
             }
           }
         }
@@ -652,6 +657,7 @@
     document.getElementById('admin-list-panel').style.display = 'none';
     document.getElementById('admin-detail-panel').style.display = 'block';
     renderAdminDetail();
+    loadAdminData();
   }
 
   function backToEventList() {
@@ -737,9 +743,15 @@
           label: isEnd ? 'ยืนยันจบงาน' : 'เริ่มงาน',
           cls: isEnd ? 'btn-red' : 'btn-green',
           onClick: async () => {
+            if (isBusy) return;
+            isBusy = true;
             closeModal();
-            await apiPost({ action: 'updateEventStatus', eventId: selectedEventId, status: nextStatus });
-            await loadAdminData();
+            try {
+              await apiPost({ action: 'updateEventStatus', eventId: selectedEventId, status: nextStatus });
+              await loadAdminData();
+            } finally {
+              isBusy = false;
+            }
           }
         }
       ]
@@ -747,6 +759,7 @@
   }
 
   async function runQueueAction(subAction) {
+    if (isBusy) return;
     if (!currentServingId) {
       showModal({
         title: 'ยังไม่มีคิวที่กำลังเรียก',
@@ -755,13 +768,32 @@
       });
       return;
     }
-    await apiPost({ action: 'manageQueue', eventId: selectedEventId, queueId: currentServingId, subAction });
-    await loadAdminData();
+
+    isBusy = true;
+    const btnComplete = document.getElementById('btn-complete');
+    const btnSkip = document.getElementById('btn-skip');
+    if (btnComplete) btnComplete.disabled = true;
+    if (btnSkip) btnSkip.disabled = true;
+
+    try {
+      await apiPost({ action: 'manageQueue', eventId: selectedEventId, queueId: currentServingId, subAction });
+      await loadAdminData();
+    } finally {
+      isBusy = false;
+      if (btnComplete) btnComplete.disabled = false;
+      if (btnSkip) btnSkip.disabled = false;
+    }
   }
 
   async function recallQueue(queueId) {
-    await apiPost({ action: 'manageQueue', eventId: selectedEventId, queueId, subAction: 'RECALL' });
-    await loadAdminData();
+    if (isBusy) return;
+    isBusy = true;
+    try {
+      await apiPost({ action: 'manageQueue', eventId: selectedEventId, queueId, subAction: 'RECALL' });
+      await loadAdminData();
+    } finally {
+      isBusy = false;
+    }
   }
 
   applyModeView();
