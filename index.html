@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Naresuan Media Club — Photo Booth Queue</title>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --orange: #F27A21;
+      --orange-dark: #D4620E;
+      --orange-soft: #FFF4EB;
+      --dark: #18181B;
+      --gray: #636466;
+      --border: #E4E4E7;
+      --bg: #F4F5F7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Prompt', sans-serif;
+      background: radial-gradient(circle at top, #FFF4EB 0%, #F4F5F7 55%);
+      color: var(--dark);
+      margin: 0;
+      padding: 20px 16px 60px;
+      min-height: 100vh;
+    }
+
+    /* Topbar */
+    .topbar {
+      max-width: 920px;
+      margin: 0 auto 22px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.04);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { height: 44px; object-fit: contain; }
+    .brand-title { font-weight: 700; font-size: 15px; line-height: 1.2; }
+    .brand-sub { font-size: 12px; color: var(--gray); }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 9px 16px;
+      font-family: 'Prompt', sans-serif;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.18s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-orange { background: var(--orange); color: #fff; box-shadow: 0 6px 16px rgba(242, 122, 33, 0.24); }
+    .btn-orange:hover { background: var(--orange-dark); }
+    .btn-green { background: #16A34A; color: #fff; }
+    .btn-amber { background: #EA580C; color: #fff; }
+    .btn-red { background: #DC2626; color: #fff; }
+    .btn-ghost { background: #fff; border: 1px solid var(--border); color: var(--dark); }
+    .btn-ghost:hover { border-color: var(--orange); color: var(--orange-dark); }
+
+    /* User Queue Card */
+    .user-wrap {
+      max-width: 420px;
+      margin: 24px auto 0;
+    }
+    .ticket-card {
+      background: #fff;
+      border-radius: 28px;
+      padding: 26px 22px;
+      text-align: center;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(24, 24, 27, 0.07);
+      position: relative;
+      overflow: hidden;
+    }
+    .ticket-card::before {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0; height: 5px;
+      background: linear-gradient(90deg, var(--orange), #FF9E44);
+    }
+    .event-pill {
+      display: inline-block;
+      background: var(--orange-soft);
+      color: var(--orange-dark);
+      font-weight: 600;
+      font-size: 13.5px;
+      padding: 7px 16px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    .ticket-box {
+      background: linear-gradient(135deg, var(--orange) 0%, var(--orange-dark) 100%);
+      color: #fff;
+      border-radius: 22px;
+      padding: 24px 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 12px 24px rgba(242, 122, 33, 0.24);
+    }
+    .ticket-label { font-size: 13px; opacity: 0.92; }
+    .ticket-num { font-size: 62px; font-weight: 700; line-height: 1.05; margin: 8px 0 2px; letter-spacing: 2px; }
+
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    .stat-box { background: #F8F9FA; border: 1px solid var(--border); border-radius: 18px; padding: 14px; }
+    .stat-label { font-size: 12px; color: var(--gray); }
+    .stat-val { font-size: 28px; font-weight: 700; margin-top: 2px; }
+
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+    .st-waiting { background: #EEF2FF; color: #3730A3; }
+    .st-serving { background: #DCFCE7; color: #166534; animation: pulse 1.4s infinite; }
+    .st-skipped { background: #FEE2E2; color: #991B1B; }
+    .st-completed { background: #F4F4F5; color: #52525B; }
+    .pill-PENDING { background: #F4F4F5; color: #52525B; }
+    .pill-ACTIVE { background: #DCFCE7; color: #166534; }
+    .pill-ENDED { background: #FEE2E2; color: #991B1B; }
+
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #22C55E; display: inline-block;
+      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.2);
+    }
+    .live-note { font-size: 12px; color: #9CA3AF; margin-top: 14px; display: flex; justify-content: center; align-items: center; gap: 6px; }
+
+    /* Admin View */
+    .admin-wrap { max-width: 920px; margin: 0 auto; display: none; }
+    .event-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 16px; }
+    .event-card {
+      background: #fff;
+      border-radius: 20px;
+      padding: 20px;
+      border: 1px solid var(--border);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.03);
+      cursor: pointer;
+      transition: 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .event-card:hover { transform: translateY(-3px); border-color: var(--orange); }
+    .event-card::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: #D4D4D8; }
+    .event-card.ACTIVE::before { background: #16A34A; }
+    .event-card.ENDED::before { background: #DC2626; }
+    .event-title { font-size: 18px; font-weight: 700; margin: 12px 0 6px; }
+    .event-foot { display: flex; justify-content: space-between; align-items: center; color: var(--gray); font-size: 13px; margin-top: 14px; }
+    .total-num { font-size: 20px; font-weight: 700; color: var(--orange); }
+
+    .detail-card {
+      background: #fff;
+      border-radius: 24px;
+      padding: 24px;
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.04);
+    }
+    .detail-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .serving-panel {
+      background: linear-gradient(135deg, #FFF8F2 0%, #FFF1E5 100%);
+      border: 1.5px dashed var(--orange);
+      border-radius: 22px;
+      padding: 26px 20px;
+      text-align: center;
+      margin: 22px 0;
+    }
+    .serving-num { font-size: 68px; font-weight: 700; color: var(--orange); line-height: 1.05; margin: 8px 0; }
+    .ctrl-btns { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+
+    .skipped-panel { background: #F8F9FA; border-radius: 18px; padding: 16px; }
+    .skipped-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .chip {
+      background: #fff;
+      border: 1px solid #FECACA;
+      border-radius: 14px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Popup Modal */
+    .modal-bg {
+      position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(4px);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 300;
+    }
+    .modal-bg.show { display: flex; }
+    .modal-card {
+      background: #fff;
+      width: 100%;
+      max-width: 420px;
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+      animation: popIn 0.18s ease-out;
+    }
+    .modal-title { font-size: 18px; font-weight: 700; margin: 0 0 6px; }
+    .modal-desc { font-size: 14px; color: var(--gray); margin: 0 0 16px; line-height: 1.5; }
+    .modal-input {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      font-family: 'Prompt', sans-serif;
+      font-size: 14px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    .modal-input:focus { border-color: var(--orange); }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+    #qr-box { display: flex; justify-content: center; padding: 12px 0; }
+
+    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+    @keyframes popIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+  </style>
+</head>
+<body>
+
+  <!-- แถบด้านบนใช้ร่วมกันทั้งหน้าผู้ถ่ายและแอดมิน -->
+  <div class="topbar">
+    <div class="brand">
+      <img src="https://github.com/MP-MSC69/Q/blob/main/logo.png?raw=true" alt="Naresuan Media Club">
+      <div>
+        <div class="brand-title">NARESUAN MEDIA CLUB</div>
+        <div class="brand-sub" id="mode-label">ระบบรันคิวโฟโต้บูท</div>
+      </div>
+    </div>
+
+    <div class="top-actions" id="top-actions">
+      <button class="btn btn-ghost" id="btn-admin-login" onclick="openAdminLoginPopup()">🔐 เข้าสู่ระบบแอดมิน</button>
+      <button class="btn btn-orange" id="btn-create-event" style="display:none;" onclick="openCreateEventPopup()">+ สร้างงานใหม่</button>
+      <button class="btn btn-ghost" id="btn-admin-logout" style="display:none;" onclick="logoutAdmin()">ออกจากระบบแอดมิน</button>
+    </div>
+  </div>
+
+  <!-- มุมมองผู้ถ่ายภาพ -->
+  <div class="user-wrap" id="user-view">
+    <div class="ticket-card">
+      <div id="user-loading" style="padding: 20px 0; color: var(--gray);">กำลังโหลดข้อมูลคิว...</div>
+
+      <div id="user-ticket" style="display:none;">
+        <div class="event-pill" id="u-event-name">-</div>
+
+        <div class="ticket-box">
+          <div class="ticket-label">หมายเลขคิวของคุณ</div>
+          <div class="ticket-num" id="u-my-queue">-</div>
+        </div>
+
+        <div class="stats">
+          <div class="stat-box">
+            <div class="stat-label">คิวปัจจุบัน</div>
+            <div class="stat-val" id="u-current-queue">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">คิวที่รออยู่ก่อนหน้า</div>
+            <div class="stat-val" id="u-remaining-queue">-</div>
+          </div>
+        </div>
+
+        <div id="u-status-badge" class="badge st-waiting">กำลังรอเรียกคิว</div>
+
+        <div class="live-note">
+          <span class="live-dot"></span> อัปเดตอัตโนมัติทุก 5 วินาที
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- มุมมองแอดมิน -->
+  <div class="admin-wrap" id="admin-view">
+    <div id="admin-list-panel">
+      <div class="event-grid" id="event-grid">
+        <div style="color:var(--gray);">กำลังโหลดรายการงาน...</div>
+      </div>
+    </div>
+
+    <div id="admin-detail-panel" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+        <button class="btn btn-ghost" onclick="backToEventList()">← กลับหน้ารวมงาน</button>
+        <button class="btn btn-ghost" onclick="openQrPopup()">📱 สร้าง / ดู QR Code งานนี้</button>
+      </div>
+
+      <div class="detail-card">
+        <div class="detail-head">
+          <div>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <h2 id="a-event-title" style="margin:0; font-size:22px;">-</h2>
+              <span id="a-event-badge" class="badge">-</span>
+            </div>
+            <div style="color:var(--gray); font-size:14px; margin-top:4px;">
+              ยอดคิวทั้งหมดของงานนี้: <strong id="a-total-q" class="total-num">0</strong> คิว
+            </div>
+          </div>
+          <div id="a-event-btns"></div>
+        </div>
+
+        <div id="a-controller" style="display:none;">
+          <div class="serving-panel">
+            <div style="font-size:13px; color:var(--gray); font-weight:500;">คิวที่กำลังเรียก / ถ่ายภาพปัจจุบัน</div>
+            <div class="serving-num" id="a-current-q">-</div>
+
+            <div class="ctrl-btns">
+              <button class="btn btn-green" onclick="runQueueAction('COMPLETE')">✅ ถ่ายเสร็จ</button>
+              <button class="btn btn-amber" onclick="runQueueAction('SKIP')">⏭️ ผ่านคิว</button>
+            </div>
+          </div>
+
+          <div class="skipped-panel">
+            <div style="font-weight:600; font-size:14px;">🔁 คิวที่ผ่านมา / คิวที่ถูกข้าม (กดเพื่อเรียกกลับมาถ่าย)</div>
+            <div class="skipped-list" id="a-skipped-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ป๊อปอัพอเนกประสงค์ -->
+  <div class="modal-bg" id="modal-bg">
+    <div class="modal-card">
+      <h3 class="modal-title" id="m-title">-</h3>
+      <p class="modal-desc" id="m-desc"></p>
+      <input id="m-input" class="modal-input" style="display:none;">
+      <div id="m-extra"></div>
+      <div class="modal-foot" id="m-foot"></div>
+    </div>
+  </div>
+
+<script>
+  const API_URL = 'https://script.google.com/macros/s/AKfycbyha209FBnX4BEJMoFX7HTh0PNcy9WouOVYVSz5Drxk/dev';
+  const ADMIN_PASSCODE = 'nu69';
+
+  const eventId = new URLSearchParams(window.location.search).get('event');
+  let isAdmin = sessionStorage.getItem('nmc_admin_auth') === '1';
+
+  let deviceToken = localStorage.getItem('nmc_device_token');
+  if (!deviceToken) {
+    deviceToken = 'DEV-' + Math.random().toString(36).substring(2, 10);
+    localStorage.setItem('nmc_device_token', deviceToken);
+  }
+
+  let myQueueId = eventId ? localStorage.getItem('nmc_qid_' + eventId) : null;
+  let eventsData = [];
+  let queuesData = [];
+  let selectedEventId = null;
+  let currentServingId = null;
+  let bookedOnceInSession = false;
+
+  function showModal({ title, text = '', inputType = 'text', inputPlaceholder = '', extraHtml = '', buttons = [] }) {
+    document.getElementById('m-title').innerText = title;
+    document.getElementById('m-desc').innerText = text;
+    document.getElementById('m-desc').style.display = text ? 'block' : 'none';
+
+    const input = document.getElementById('m-input');
+    if (inputPlaceholder) {
+      input.type = inputType;
+      input.placeholder = inputPlaceholder;
+      input.value = '';
+      input.style.display = 'block';
+      setTimeout(() => input.focus(), 80);
+    } else {
+      input.style.display = 'none';
+    }
+
+    document.getElementById('m-extra').innerHTML = extraHtml;
+
+    const foot = document.getElementById('m-foot');
+    foot.innerHTML = '';
+    buttons.forEach(b => {
+      const btn = document.createElement('button');
+      btn.className = `btn ${b.cls || 'btn-ghost'}`;
+      btn.innerText = b.label;
+      btn.onclick = () => b.onClick(input.value.trim());
+      foot.appendChild(btn);
+    });
+
+    document.getElementById('modal-bg').classList.add('show');
+  }
+
+  function closeModal() {
+    document.getElementById('modal-bg').classList.remove('show');
+  }
+
+  async function apiGet() {
+    const res = await fetch(`${API_URL}?action=getData`);
+    return res.json();
+  }
+
+  async function apiPost(payload) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    return res.json();
+  }
+
+  function applyModeView() {
+    document.getElementById('btn-admin-login').style.display = isAdmin ? 'none' : 'inline-flex';
+    document.getElementById('btn-create-event').style.display = isAdmin ? 'inline-flex' : 'none';
+    document.getElementById('btn-admin-logout').style.display = isAdmin ? 'inline-flex' : 'none';
+    document.getElementById('mode-label').innerText = isAdmin ? 'โหมดแอดมินจัดการคิว' : 'ระบบรันคิวโฟโต้บูท';
+
+    document.getElementById('admin-view').style.display = isAdmin ? 'block' : 'none';
+    document.getElementById('user-view').style.display = isAdmin ? 'none' : 'block';
+
+    if (isAdmin) {
+      loadAdminData();
+    } else {
+      initUserFlow();
+    }
+  }
+
+  function openAdminLoginPopup() {
+    showModal({
+      title: 'เข้าสู่ระบบแอดมินชมรม',
+      text: 'กรอกรหัสผ่านสำหรับสตาฟ/แอดมิน Naresuan Media Club',
+      inputType: 'password',
+      inputPlaceholder: 'กรอกรหัสผ่านแอดมิน',
+      buttons: [
+        { label: 'ยกเลิก', cls: 'btn-ghost', onClick: closeModal },
+        {
+          label: 'เข้าสู่ระบบ',
+          cls: 'btn-orange',
+          onClick: (pass) => {
+            if (pass === ADMIN_PASSCODE) {
+              isAdmin = true;
+              sessionStorage.setItem('nmc_admin_auth', '1');
+              closeModal();
+              applyModeView();
+            } else {
+              closeModal();
+              showModal({
+                title: 'รหัสผ่านไม่ถูกต้อง',
+                text: 'กรุณาตรวจสอบรหัสผ่านแอดมินอีกครั้ง',
+                buttons: [{ label: 'ลองใหม่', cls: 'btn-orange', onClick: () => { closeModal(); openAdminLoginPopup(); } }]
+              });
+            }
+          }
+        }
+      ]
+    });
+  }
+
+  function logoutAdmin() {
+    isAdmin = false;
+    selectedEventId = null;
+    sessionStorage.removeItem('nmc_admin_auth');
+    applyModeView();
+  }
+
+  /* ---------------- USER FLOW ---------------- */
+  async function initUserFlow() {
+    if (!eventId) {
+      document.getElementById('user-loading').innerHTML = 'กรุณาสแกน QR Code ประจำงานที่หน้าบูท<br>หรือกด "เข้าสู่ระบบแอดมิน" ด้านบน';
+      return;
+    }
+
+    if (myQueueId) {
+      document.getElementById('user-loading').style.display = 'none';
+      document.getElementById('user-ticket').style.display = 'block';
+      refreshUserQueue();
+    } else if (!bookedOnceInSession) {
+      bookedOnceInSession = true;
+      showModal({
+        title: 'รับบัตรคิวถ่ายภาพ',
+        text: 'กดปุ่มด้านล่างเพื่อรับเลขคิวของคุณ',
+        buttons: [
+          {
+            label: 'รับบัตรคิว',
+            cls: 'btn-orange',
+            onClick: async () => {
+              closeModal();
+              document.getElementById('user-loading').style.display = 'block';
+              document.getElementById('user-loading').innerText = 'กำลังออกบัตรคิว...';
+              const res = await apiPost({ action: 'bookQueue', eventId, deviceToken });
+              document.getElementById('user-loading').style.display = 'none';
+
+              if (res.status === 'error') {
+                showModal({
+                  title: 'แจ้งเตือน',
+                  text: res.message,
+                  buttons: [{ label: 'ปิดหน้าต่าง', cls: 'btn-orange', onClick: closeModal }]
+                });
+                return;
+              }
+
+              myQueueId = res.queue.QueueID;
+              localStorage.setItem('nmc_qid_' + eventId, myQueueId);
+              document.getElementById('user-ticket').style.display = 'block';
+              refreshUserQueue();
+            }
+          }
+        ]
+      });
+    }
+  }
+
+  async function refreshUserQueue() {
+    if (!eventId || !myQueueId) return;
+    try {
+      const data = await apiGet();
+      if (data.status !== 'success') return;
+
+      const ev = (data.events || []).find(e => e.EventID === eventId);
+      const qs = (data.queues || []).filter(q => q.EventID === eventId);
+      const myQ = qs.find(q => q.QueueID === myQueueId);
+      const servingQ = qs.find(q => q.Status === 'SERVING');
+
+      if (ev) document.getElementById('u-event-name').innerText = ev.EventName;
+      if (myQ) document.getElementById('u-my-queue').innerText = myQ.QueueNumber;
+
+      document.getElementById('u-current-queue').innerText = servingQ ? servingQ.QueueNumber : '-';
+
+      const myIdx = qs.findIndex(q => q.QueueID === myQueueId);
+      const waitingBefore = myIdx > -1 ? qs.slice(0, myIdx).filter(q => q.Status === 'WAITING').length : 0;
+      document.getElementById('u-remaining-queue').innerText = (myQ && myQ.Status === 'WAITING') ? waitingBefore : 0;
+
+      const badge = document.getElementById('u-status-badge');
+      if (!myQ) return;
+
+      if (myQ.Status === 'SERVING') {
+        badge.className = 'badge st-serving';
+        badge.innerHTML = '🎉 ถึงคิวของคุณแล้ว! เชิญที่บูทได้เลย';
+      } else if (myQ.Status === 'SKIPPED') {
+        badge.className = 'badge st-skipped';
+        badge.innerHTML = '⚠️ ผ่านคิวแล้ว กรุณาแจ้งสตาฟหน้าบูท';
+      } else if (myQ.Status === 'COMPLETED') {
+        badge.className = 'badge st-completed';
+        badge.innerHTML = '✅ ถ่ายภาพเรียบร้อยแล้ว ขอบคุณครับ';
+      } else {
+        badge.className = 'badge st-waiting';
+        badge.innerHTML = `⏳ เหลืออีก ${waitingBefore} คิวจะถึงคิวของคุณ`;
+      }
+    } catch (e) {}
+  }
+
+  /* ---------------- ADMIN FLOW ---------------- */
+  async function loadAdminData() {
+    try {
+      const data = await apiGet();
+      if (data.status === 'success') {
+        eventsData = data.events || [];
+        queuesData = data.queues || [];
+        selectedEventId ? renderAdminDetail() : renderAdminList();
+      }
+    } catch (e) {}
+  }
+
+  function renderAdminList() {
+    const grid = document.getElementById('event-grid');
+    if (!eventsData.length) {
+      grid.innerHTML = '<div style="color:var(--gray);">ยังไม่มีงาน กดปุ่ม "+ สร้างงานใหม่" ด้านบนเพื่อสร้างงาน</div>';
+      return;
+    }
+
+    grid.innerHTML = eventsData.slice().reverse().map(ev => {
+      const total = queuesData.filter(q => q.EventID === ev.EventID).length;
+      const map = {
+        PENDING: ['ยังไม่เริ่ม', 'pill-PENDING'],
+        ACTIVE: ['กำลังเริ่มงาน', 'pill-ACTIVE'],
+        ENDED: ['จบงานแล้ว', 'pill-ENDED']
+      };
+      const [label, cls] = map[ev.Status] || ['ยังไม่เริ่ม', 'pill-PENDING'];
+
+      return `
+        <div class="event-card ${ev.Status}" onclick="openAdminEvent('${ev.EventID}')">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="badge ${cls}">${label}</span>
+            <span style="font-size:12px; color:#9CA3AF;">${ev.EventID}</span>
+          </div>
+          <div class="event-title">${ev.EventName}</div>
+          <div class="event-foot">
+            <span>ยอดคิวทั้งหมด</span>
+            <span class="total-num">${total} คิว</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openCreateEventPopup() {
+    showModal({
+      title: 'สร้างงานใหม่',
+      text: 'กรอกชื่องานของชมรมเพื่อสร้างกล่องงานและ QR Code',
+      inputPlaceholder: 'เช่น Open House คณะวิทย์ฯ 2026',
+      buttons: [
+        { label: 'ยกเลิก', cls: 'btn-ghost', onClick: closeModal },
+        {
+          label: 'สร้างงาน',
+          cls: 'btn-orange',
+          onClick: async (eventName) => {
+            if (!eventName) return;
+            closeModal();
+            await apiPost({ action: 'createEvent', eventName });
+            loadAdminData();
+          }
+        }
+      ]
+    });
+  }
+
+  function openAdminEvent(id) {
+    selectedEventId = id;
+    document.getElementById('admin-list-panel').style.display = 'none';
+    document.getElementById('admin-detail-panel').style.display = 'block';
+    renderAdminDetail();
+  }
+
+  function backToEventList() {
+    selectedEventId = null;
+    document.getElementById('admin-detail-panel').style.display = 'none';
+    document.getElementById('admin-list-panel').style.display = 'block';
+    renderAdminList();
+  }
+
+  function openQrPopup() {
+    const cleanUrl = window.location.href.split('?')[0];
+    const scanUrl = `${cleanUrl}?event=${selectedEventId}`;
+    showModal({
+      title: 'QR Code รับคิวประจำงาน',
+      text: 'ให้ผู้ถ่ายภาพสแกน QR Code นี้เพื่อเข้าสู่ระบบรับคิว',
+      extraHtml: `<div id="qr-box"></div><div style="font-size:11px; color:#9CA3AF; word-break:break-all; text-align:center;">${scanUrl}</div>`,
+      buttons: [{ label: 'ปิดหน้าต่าง', cls: 'btn-orange', onClick: closeModal }]
+    });
+    setTimeout(() => {
+      const box = document.getElementById('qr-box');
+      if (box) {
+        box.innerHTML = '';
+        new QRCode(box, { text: scanUrl, width: 185, height: 185 });
+      }
+    }, 50);
+  }
+
+  function renderAdminDetail() {
+    const ev = eventsData.find(e => e.EventID === selectedEventId);
+    if (!ev) return;
+    const qs = queuesData.filter(q => q.EventID === selectedEventId);
+
+    document.getElementById('a-event-title').innerText = ev.EventName;
+    document.getElementById('a-total-q').innerText = qs.length;
+
+    const badge = document.getElementById('a-event-badge');
+    const btns = document.getElementById('a-event-btns');
+    const ctrl = document.getElementById('a-controller');
+
+    if (ev.Status === 'PENDING') {
+      badge.className = 'badge pill-PENDING';
+      badge.innerText = 'ยังไม่เริ่ม';
+      btns.innerHTML = `<button class="btn btn-green" onclick="confirmEventStatus('ACTIVE')">▶ เริ่มงาน</button>`;
+      ctrl.style.display = 'none';
+    } else if (ev.Status === 'ACTIVE') {
+      badge.className = 'badge pill-ACTIVE';
+      badge.innerText = 'กำลังเริ่มงาน';
+      btns.innerHTML = `<button class="btn btn-red" onclick="confirmEventStatus('ENDED')">■ จบงาน</button>`;
+      ctrl.style.display = 'block';
+    } else {
+      badge.className = 'badge pill-ENDED';
+      badge.innerText = 'จบงานแล้ว';
+      btns.innerHTML = '';
+      ctrl.style.display = 'none';
+    }
+
+    const serving = qs.find(q => q.Status === 'SERVING');
+    currentServingId = serving ? serving.QueueID : null;
+    document.getElementById('a-current-q').innerText = serving ? serving.QueueNumber : '-';
+
+    const skipped = qs.filter(q => q.Status === 'SKIPPED');
+    const skipBox = document.getElementById('a-skipped-list');
+    if (!skipped.length) {
+      skipBox.innerHTML = '<span style="color:var(--gray); font-size:13px;">ไม่มีคิวที่ถูกข้าม</span>';
+    } else {
+      skipBox.innerHTML = skipped.map(q => `
+        <div class="chip">
+          <strong>${q.QueueNumber}</strong>
+          <button class="btn btn-orange" style="padding:5px 12px; font-size:12px;" onclick="recallQueue('${q.QueueID}')">เรียกคิว</button>
+        </div>
+      `).join('');
+    }
+  }
+
+  function confirmEventStatus(nextStatus) {
+    const isEnd = nextStatus === 'ENDED';
+    showModal({
+      title: isEnd ? 'ยืนยันการจบงาน' : 'เริ่มงานรันคิว',
+      text: isEnd ? 'ยืนยันจบงานนี้ใช่หรือไม่? หลังจากจบงานจะไม่สามารถรับคิวใหม่ได้' : 'เริ่มเปิดระบบรันคิวสำหรับงานนี้ใช่หรือไม่?',
+      buttons: [
+        { label: 'ยกเลิก', cls: 'btn-ghost', onClick: closeModal },
+        {
+          label: isEnd ? 'ยืนยันจบงาน' : 'เริ่มงาน',
+          cls: isEnd ? 'btn-red' : 'btn-green',
+          onClick: async () => {
+            closeModal();
+            await apiPost({ action: 'updateEventStatus', eventId: selectedEventId, status: nextStatus });
+            loadAdminData();
+          }
+        }
+      ]
+    });
+  }
+
+  async function runQueueAction(subAction) {
+    if (!currentServingId) {
+      showModal({
+        title: 'ยังไม่มีคิวที่กำลังเรียก',
+        text: 'ขณะนี้ยังไม่มีคิวอยู่ในสถานะกำลังถ่าย',
+        buttons: [{ label: 'ตกลง', cls: 'btn-orange', onClick: closeModal }]
+      });
+      return;
+    }
+    await apiPost({ action: 'manageQueue', eventId: selectedEventId, queueId: currentServingId, subAction });
+    loadAdminData();
+  }
+
+  async function recallQueue(queueId) {
+    await apiPost({ action: 'manageQueue', eventId: selectedEventId, queueId, subAction: 'RECALL' });
+    loadAdminData();
+  }
+
+  applyModeView();
+  setInterval(() => {
+    if (isAdmin) loadAdminData();
+    else refreshUserQueue();
+  }, 5000);
+</script>
+</body>
+</html>
