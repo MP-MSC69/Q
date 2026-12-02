@@ -393,13 +393,14 @@
   }
 
   async function apiGet() {
-    const res = await fetch(`${API_URL}?action=getData`);
+    const res = await fetch(`${API_URL}?action=getData`, { cache: 'no-store' });
     return res.json();
   }
 
   async function apiPost(payload) {
     const res = await fetch(API_URL, {
       method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload)
     });
     return res.json();
@@ -483,22 +484,31 @@
               closeModal();
               document.getElementById('user-loading').style.display = 'block';
               document.getElementById('user-loading').innerText = 'กำลังออกบัตรคิว...';
-              const res = await apiPost({ action: 'bookQueue', eventId, deviceToken });
-              document.getElementById('user-loading').style.display = 'none';
+              try {
+                const res = await apiPost({ action: 'bookQueue', eventId, deviceToken });
+                document.getElementById('user-loading').style.display = 'none';
 
-              if (res.status === 'error') {
+                if (res.status === 'error') {
+                  showModal({
+                    title: 'แจ้งเตือน',
+                    text: res.message,
+                    buttons: [{ label: 'ปิดหน้าต่าง', cls: 'btn-orange', onClick: closeModal }]
+                  });
+                  return;
+                }
+
+                myQueueId = res.queue.QueueID;
+                localStorage.setItem('nmc_qid_' + eventId, myQueueId);
+                document.getElementById('user-ticket').style.display = 'block';
+                refreshUserQueue();
+              } catch (err) {
+                document.getElementById('user-loading').style.display = 'none';
                 showModal({
-                  title: 'แจ้งเตือน',
-                  text: res.message,
+                  title: 'เกิดข้อผิดพลาด',
+                  text: 'ไม่สามารถออกคิวได้ กรุณาลองใหม่อีกครั้ง',
                   buttons: [{ label: 'ปิดหน้าต่าง', cls: 'btn-orange', onClick: closeModal }]
                 });
-                return;
               }
-
-              myQueueId = res.queue.QueueID;
-              localStorage.setItem('nmc_qid_' + eventId, myQueueId);
-              document.getElementById('user-ticket').style.display = 'block';
-              refreshUserQueue();
             }
           }
         ]
@@ -547,20 +557,31 @@
 
   /* ---------------- ADMIN FLOW ---------------- */
   async function loadAdminData() {
+    const grid = document.getElementById('event-grid');
+    if (!eventsData.length && grid && !selectedEventId) {
+      grid.innerHTML = '<div style="color:var(--gray);">กำลังโหลดรายการงาน...</div>';
+    }
+
     try {
       const data = await apiGet();
-      if (data.status === 'success') {
-        eventsData = data.events || [];
-        queuesData = data.queues || [];
+      if (data && data.status === 'success') {
+        eventsData = Array.isArray(data.events) ? data.events : [];
+        queuesData = Array.isArray(data.queues) ? data.queues : [];
         selectedEventId ? renderAdminDetail() : renderAdminList();
+      } else if (grid && !selectedEventId) {
+        grid.innerHTML = `<div style="color:#DC2626;">โหลดข้อมูลไม่สำเร็จ: ${(data && data.message) || 'ตรวจสอบ Google Apps Script'}</div>`;
       }
-    } catch (e) {}
+    } catch (e) {
+      if (grid && !selectedEventId) {
+        grid.innerHTML = `<div style="color:#DC2626;">เชื่อมต่อ API ไม่ได้ (${e.message}) — ตรวจสอบ URL และสิทธิ์ Anyone ใน Apps Script</div>`;
+      }
+    }
   }
 
   function renderAdminList() {
     const grid = document.getElementById('event-grid');
     if (!eventsData.length) {
-      grid.innerHTML = '<div style="color:var(--gray);">ยังไม่มีงาน กดปุ่ม "+ สร้างงานใหม่" ด้านบนเพื่อสร้างงาน</div>';
+      grid.innerHTML = '<div style="background:#fff; border:1px solid var(--border); border-radius:20px; padding:24px; color:var(--gray);">ยังไม่มีงาน กดปุ่ม "+ สร้างงานใหม่" ด้านบนเพื่อสร้างกล่องงาน</div>';
       return;
     }
 
@@ -602,8 +623,24 @@
           onClick: async (eventName) => {
             if (!eventName) return;
             closeModal();
-            await apiPost({ action: 'createEvent', eventName });
-            loadAdminData();
+            try {
+              const res = await apiPost({ action: 'createEvent', eventName });
+              if (res && res.status === 'success') {
+                await loadAdminData();
+              } else {
+                showModal({
+                  title: 'สร้างงานไม่สำเร็จ',
+                  text: (res && res.message) || 'ระบบตอบกลับว่าไม่สำเร็จ ตรวจสอบชีต Events ใน Google Sheets',
+                  buttons: [{ label: 'ปิด', cls: 'btn-orange', onClick: closeModal }]
+                });
+              }
+            } catch (err) {
+              showModal({
+                title: 'เกิดข้อผิดพลาดในการส่งข้อมูล',
+                text: err.message,
+                buttons: [{ label: 'ปิด', cls: 'btn-orange', onClick: closeModal }]
+              });
+            }
           }
         }
       ]
@@ -702,7 +739,7 @@
           onClick: async () => {
             closeModal();
             await apiPost({ action: 'updateEventStatus', eventId: selectedEventId, status: nextStatus });
-            loadAdminData();
+            await loadAdminData();
           }
         }
       ]
@@ -719,12 +756,12 @@
       return;
     }
     await apiPost({ action: 'manageQueue', eventId: selectedEventId, queueId: currentServingId, subAction });
-    loadAdminData();
+    await loadAdminData();
   }
 
   async function recallQueue(queueId) {
     await apiPost({ action: 'manageQueue', eventId: selectedEventId, queueId, subAction: 'RECALL' });
-    loadAdminData();
+    await loadAdminData();
   }
 
   applyModeView();
